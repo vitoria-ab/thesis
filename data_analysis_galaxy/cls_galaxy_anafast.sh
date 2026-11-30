@@ -1,0 +1,27 @@
+#!/bin/bash
+#SBATCH --account=f202315069pexf1a
+#SBATCH --job-name=cls_galaxy_anafast
+#SBATCH --time=00:20:00
+#SBATCH --nodes=1
+#SBATCH --ntasks=1
+#SBATCH --cpus-per-task=1
+#SBATCH --mem=24G
+#SBATCH --partition=normal-arm
+#SBATCH --output=cls_galaxy_anafast_%j.out
+
+# Load modules and activate conda environment
+module purge
+module load Anaconda3
+module load GCC
+module load GSL
+module load FFTW
+eval "$(conda shell.bash hook)"
+conda activate /projects/F202315069PEXF1/vitoria/envs/env_thesis
+
+# Make sure the threads are correct
+export OMP_NUM_THREADS=$SLURM_CPUS_PER_TASK
+
+# Run file
+echo "Computing Cls with Anafast ($2-$3) from $1..."
+python cls_galaxy_anafast.py $1 $2 $3
+echo "Finished!"
