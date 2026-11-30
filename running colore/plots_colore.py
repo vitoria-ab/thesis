@@ -156,7 +156,8 @@ print(f"Plots directory: {plot_dir}")
 
 # Plot results into directory
 plot_inputs(input_dir, plot_dir)
-#plot_galaxies(input_dir, plot_dir)
-plot_HI(input_dir, plot_dir)
+catalog_path = os.path.join(input_dir, "colore_srcs_merged.fits")
+if os.path.exists(catalog_path):  plot_galaxies(input_dir, plot_dir)
+else:  plot_HI(input_dir, plot_dir)
 print("Finished!")
 

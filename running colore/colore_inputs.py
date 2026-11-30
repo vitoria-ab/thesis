@@ -41,7 +41,7 @@ csm = {
     'sigma_8': np.nan,     # RMS matter density fluctuation in spheres of radius 8 h^-1 Mpc; calculated by CAMB
     'As': 2.142e-9         # Amplitude of primordial scalar perturbations at the pivot scale
 }
-Npoints = 1024;  kmin = 1e-4;  kmax = 10.
+Npoints = 500;  kmin = 1e-4;  kmax = 2.
 
 # Set cosmology in CAMB
 pars = camb.CAMBparams()
@@ -50,7 +50,7 @@ pars.set_cosmology(H0=100*csm["h"], ombh2=csm["omega_B"]*csm["h"]**2,
                    omk=0.0, mnu=0.0)
 pars.set_dark_energy(w=csm["w"])
 pars.InitPower.set_params(As=csm["As"], ns=csm["ns"], r=0)
-pars.set_matter_power(redshifts=[0.], kmax=kmax, nonlinear=False)
+pars.set_matter_power(redshifts=[0.], kmax=100, nonlinear=False)
 pars.NonLinear = camb.model.NonLinear_none
 
 # Calculate pk + sigma_8 and save results
@@ -62,41 +62,24 @@ print_state("Pk done")
 
 # Alter cosmology to use sigma_8
 csm["sigma_8"] = float(results.get_sigma8()[0])
-csm.pop("As", None)
 
 
 # ---------- Generate dndz, bias, Tz and nuTable files ----------
-zmin_aux=0;  zmax_aux=1.;  Npoints=1024    # range of auxiliary files
-zmin_HI=0.70;  zmax_HI=0.75;  n_bins=5     # range of HI shells; USE 5 BINS
-#zmin_catalog=0.5;  zmax_catalog=0.85       # range of galaxy distribution
-
 # bias
-z = np.linspace(zmin_aux, zmax_aux, Npoints)
+zmin = 0;  zmax = 3;  step = 0.01
+z = np.arange(zmin, zmax + step, step)
 bias = np.ones_like(z)
 np.savetxt(f"{input_dir}/bias.txt", np.column_stack((z, bias)))
 
-# temperature 
-T_HI = np.full_like(z, 0.05)  # <-- we are choosing a constant 0.05K for HI
-np.savetxt(f"{input_dir}/tz.txt", np.column_stack((z, T_HI)))
-
-# table of wavelength shells -- none for this case!
-nu_HI = 1420.405
-z_edges = np.linspace(zmin_HI, zmax_HI, n_bins+1)
-nu_edges = nu_HI / (1 + z_edges)
-nuTable = np.column_stack((nu_edges[1:], nu_edges[:-1]))
-np.savetxt(f"{input_dir}/nuTable.txt", nuTable, fmt="%.18e")
-
 # dndz (in units of deg^-2)
-#amp=22.357;  alpha=1.044;  z0=0.568;  beta=1.742;  smooth=0.002
-#def f(zlim):  return erf((z-zlim) / (np.sqrt(2)*smooth))
-#window = 0.5 * (f(zmin_catalog) - f(zmax_catalog))
-#dndz = window * amp * (z/z0)**alpha * np.exp(-(z/z0)**beta) * 3600
-#np.savetxt(f"{input_dir}/dndz.txt", np.column_stack((z, dndz)))
-#print_state("CoLoRe files done")
+A = 40.35 * 3600;  alpha = 1.044;  z0 = 0.568;  beta = 1.742
+dndz = A * z**alpha * np.exp(-(z/z0)**beta)
+np.savetxt(f"{input_dir}/dndz.txt", np.column_stack((z, dndz))) 
+print_state("CoLoRe files done") 
 
 
 # ---------- Generate CoLoRe config file ----------
-zmin=0.0001;  zmax=0.9;  n_grid=1024;  n_side=256;  seed=1000
+zmin=0.0001;  zmax=1.5;  n_grid=2048;  n_side=256;  seed=1000
 config = {}
 config['global'] = {'prefix_out': f'{input_dir}/colore',
                     'output_format': 'FITS',
@@ -106,26 +89,19 @@ config['global'] = {'prefix_out': f'{input_dir}/colore',
                     'z_max': zmax,
                     'seed': seed,
                     'write_pred': False,
-                    'just_write_pred': False}
-config['field_par'] = {'r_smooth': 5.,  # <-- needs to be bigger (in hMpc) than the individual cells
+                    'just_write_pred': True}
+config['field_par'] = {'r_smooth': 5.0,  
                        'smooth_potential': True,
                        'n_grid': n_grid,
-                       'dens_type': 1,
+                       'dens_type': 1,  
                        'lpt_buffer_fraction': 0.6,
                        'lpt_interp_type': 1,
-                       'lpt_vels': 0,
+                       'lpt_vels': 1, 
                        'output_lpt': 0}
 config['cosmo_par'] = csm
-# Note: if you need more than one sample of galaxies/intensity maps/custom tracers etc.
-# just add `srcs2` `imap2` etc.
-#config['srcs1'] = {'nz_filename': f'{input_dir}/dndz.txt',
-#                   'bias_filename': f'{input_dir}/bias.txt',
-#                   'include_lensing': False,
-#                   'store_skewers': False}
-config['imap1'] = {'tbak_filename': f'{input_dir}/tz.txt',
+config['srcs1'] = {'nz_filename': f'{input_dir}/dndz.txt',
                    'bias_filename': f'{input_dir}/bias.txt',
-                   'freq_list': f'{input_dir}/nuTable.txt',
-                   'freq_rest': 1420.405,
-                   'nside': n_side}
+                   'include_lensing': False,
+                   'store_skewers': False}
 with open(f'{input_dir}/params.cfg', 'w') as configfile:
     libconf.dump(config, configfile)

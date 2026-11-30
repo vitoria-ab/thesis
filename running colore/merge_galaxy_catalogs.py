@@ -4,6 +4,7 @@ from pathlib import Path
 from astropy.io import fits
 import warnings
 import os
+import numpy as np
 from astropy.units import UnitsWarning
 
 # Ignore unit warnings raised by astropy
@@ -15,7 +16,7 @@ zmax = float(sys.argv[3])
 dir = f"{sys.argv[1]}_{zmin}-{zmax}"
 
 # Define directories
-input_dir = os.path.abspath("/projects/F202315069PEXF1/vitoria/results/" + dir)
+input_dir = Path("/projects/F202315069PEXF1/vitoria/results/") / dir
 print(f"Input directory: {input_dir}")
 output_file = input_dir / "colore_srcs_merged.fits"
 temp_file = input_dir / "colore_srcs_merged.tmp"
@@ -25,23 +26,20 @@ files = sorted(input_dir.glob("colore_srcs_*.fits"))
 files = [f for f in files if f != output_file and f != temp_file]
 print(f"Found {len(files)} catalogs.", flush=True)
 
-# Check catalogue structure and count total rows
 # Get header (from the first file)
 with fits.open(files[0]) as hdul:
     primary_header = hdul[0].header.copy()
     table_header = hdul[1].header.copy()
     reference = hdul[1].columns
-    row_size = table_header["NAXIS1"]
 
-# Checking total number of rows
+# Checking total number of rows after redshift selection
 total_rows = 0
 for f in files:
     print(f"Checking {f.name}", flush=True)
-    with fits.open(f) as hdul:
-        current = hdul[1].columns
-        header = hdul[1].header
-        total_rows += header["NAXIS2"]
-print(f"Total number of galaxies: {total_rows:,}", flush=True)
+    with fits.open(f, memmap=True) as hdul:
+        z = hdul[1].data["Z_COSMO"]
+        total_rows += np.count_nonzero((z > zmin) & (z < zmax))
+print(f"Total number of galaxies in redshift range: {total_rows:,}", flush=True)
 
 # Prepare output header
 table_header["NAXIS2"] = total_rows
@@ -49,7 +47,7 @@ for header in (primary_header, table_header):
     header.pop("CHECKSUM", None)
     header.pop("DATASUM", None)
 
-# Copy each catalogue one at a time
+# Copy each catalogue one at a time, applying redshift selection
 try:
     with open(temp_file, "wb") as output:
         # Write header
@@ -57,13 +55,17 @@ try:
         output.write(table_header.tostring(endcard=True, padding=True).encode("ascii"))
 
         for f in files:
-            # Write data into the final output
+            # Write filtered data into the final output
             print(f"Merging {f.name}", flush=True)
-            with fits.open(f,memmap=False) as hdul:  data = hdul[1].data.tobytes()
-            output.write(data)
+            with fits.open(f, memmap=True) as hdul:
+                data = hdul[1].data
+                mask = (data["Z_COSMO"] >= zmin) & (data["Z_COSMO"] <= zmax)
+                filtered_data = data[mask].tobytes()
+
+            output.write(filtered_data)
 
             # Make sure that the data is deleted before continuing
-            del data
+            del filtered_data
             output.flush()
             os.fsync(output.fileno())
             os.posix_fadvise(output.fileno(), 0, output.tell(), os.POSIX_FADV_DONTNEED)
@@ -74,13 +76,16 @@ try:
         output.flush()
         os.fsync(output.fileno())
         os.posix_fadvise(output.fileno(), 0, output.tell(), os.POSIX_FADV_DONTNEED)
-    
+
     # Replace final output only after successful completion
     os.replace(temp_file, output_file)
 
 # Delete temporary file
 finally:
-    if temp_file.exists():  temp_file.unlink()
+    if temp_file.exists():
+        temp_file.unlink()
+
 print(f"\nMerged {len(files)} catalogs.", flush=True)
 print(f"Total number of galaxies: {total_rows:,}", flush=True)
+print(f"Redshift range: {zmin} < Z_COSMO < {zmax}", flush=True)
 print(f"Saved to: {output_file}", flush=True)

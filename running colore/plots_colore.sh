@@ -6,7 +6,7 @@
 #SBATCH --ntasks=1
 #SBATCH --cpus-per-task=1
 #SBATCH --mem=10G
-#SBATCH --partition=normal-arm
+#SBATCH --partition=ooda
 #SBATCH --output=plots_colore_%j.out
 
 module load Anaconda3

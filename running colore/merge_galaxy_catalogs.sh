@@ -5,7 +5,7 @@
 #SBATCH --nodes=1
 #SBATCH --ntasks=1
 #SBATCH --cpus-per-task=1
-#SBATCH --mem=2G
+#SBATCH --mem=5G
 #SBATCH --partition=normal-arm
 #SBATCH --output=merge_galaxy_catalogs_%j.out
 
