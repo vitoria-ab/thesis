@@ -1,0 +1,20 @@
+MPI task 0, OMP thread count starts at 0
+ MPIThreadsOK = 1
+
+|-------------------------------------------------|
+|                      CoLoRe                     |
+|-------------------------------------------------|
+
+The cosmological model is:
+ O_M=0.310 O_L=0.690 O_K=0.000
+ O_B=0.050 w=-1.000 h=0.677
+ Flat universe, standard cosmological constant
+
+ Time of equality: a_eq=0.76610
+ Particle horizon: chi_H(0)=9.777E+03 Mpc/h
+ Present growth factor: D_0=0.785
+
+Reading P_k from file: desi_x_hi/pkh.txt
+  Original sigma8=0.825892
+  Sigma_Gauss should be 0.655471
+Node 0 will allocate 231.072 GB [64.094 GB (Gaussian), 153.750 GB (1LPT), 0.502 GB (srcs), 12.727 GB (imap)]
