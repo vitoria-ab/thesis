@@ -9,6 +9,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import healpy as hp
 from astropy.io import fits
+from matplotlib.colors import LogNorm
 
 # Function to save figure
 def save_figure(path):
@@ -38,9 +39,8 @@ def plot_inputs(input_dir, plot_dir):
     data = load_txt(os.path.join(input_dir, "pk.txt"))
     if data is not None:
         k, pk = data[:, 0], data[:, 1]
-        good = np.isfinite(k) & np.isfinite(pk) & (k > 0) & (pk > 0)
         plt.figure(figsize=(7, 5))
-        plt.loglog(k[good], pk[good])
+        plt.loglog(k, pk)
         plt.xlabel(r"$k\ [h\,\mathrm{Mpc}^{-1}]$")
         plt.ylabel(r"$P(k)\ [(\mathrm{Mpc}/h)^3]$")
         plt.title("Input linear matter power spectrum")
@@ -101,25 +101,25 @@ def plot_galaxies(input_dir, plot_dir):
     with fits.open(catalog_path, memmap=True) as hdul:
         # Get redshift column
         cat = hdul[1].data
-        z = np.asarray(cat["Z_COSMO"], dtype=float)
+        z = np.asarray(cat["Z_COSMO"] + cat["DZ_RSD"], dtype=float)
 
         # Plot histogram of galaxies per redshift
         plt.figure(figsize=(7, 5))
         plt.hist(z, bins=50, histtype="step", linewidth=1.5)
-        plt.xlabel(f"Z_COSMO (catalog redshift)")
+        plt.xlabel(f"Z_COSMO + DZ_RSD (redshift)")
         plt.ylabel("Number of galaxies")
         plt.title("CoLoRe galaxy redshift distribution")
         plt.grid(True, alpha=0.25)
         save_figure(os.path.join(plot_dir, "output_redshift.png"))
 
         # Galaxy-count overdensity, following the CoLoRe example notebook
-        nside = 32
+        nside = 256
         npix = hp.nside2npix(nside)
         ipix = hp.ang2pix(nside, cat["RA"], cat["DEC"], lonlat=True)
         ncount = np.bincount(ipix, minlength=npix)
         nmean = np.mean(ncount)
         delta = ncount / nmean - 1
-        hp.mollview(delta, title=r"$\delta$")
+        hp.mollview(delta, title=r"$\delta$", unit=r"$\delta$", format="%.2f")
         save_figure(os.path.join(plot_dir, "output_overdensity.png"))
 
 
@@ -135,12 +135,20 @@ def plot_HI(input_dir, plot_dir):
         # Get some information
         filename = os.path.basename(path)
         nu_index = int(filename.split("_nu")[-1].replace(".fits", ""))
-        z_mean = 2 * 1420.405/(nu_data[i,0]+nu_data[i,1]) - 1
-        # Plot the maps
+        z_mean = np.mean(1420.405 / nu_data[i,:] - 1)
         sky_map = hp.read_map(path)
-        title = f"CoLoRe HI map (redshift z={z_mean:.3f}, bin {nu_index:03d})"
+        sky_map -= np.mean(sky_map)
+        title = f"CoLoRe HI map w/ mean subtracted (redshift z={z_mean:.3f}, bin {nu_index:03d})"
         hp.mollview(sky_map, title=title, unit="mK", cbar=True)
         save_figure(os.path.join(plot_dir, f"output_hi_imap_nu{nu_index:03d}.png"))
+
+    # Plot the merged HI map
+    master_path = os.path.join(input_dir, "colore_imap_s1_merged.fits")
+    master_map = hp.read_map(master_path)
+    master_map -= np.mean(master_map)
+    title = f"CoLoRe HI map w/ mean subtracted (summed over {len(files)} bins)"
+    hp.mollview(master_map, title=title, unit="mK", cbar=True)
+    save_figure(os.path.join(plot_dir, f"output_hi_imap_merged.png"))
 
 # Get input parameters
 zmin = float(sys.argv[2])
@@ -157,7 +165,7 @@ print(f"Plots directory: {plot_dir}")
 # Plot results into directory
 plot_inputs(input_dir, plot_dir)
 catalog_path = os.path.join(input_dir, "colore_srcs_merged.fits")
+HI_path = os.path.join(input_dir, "colore_imap_s1_merged.fits")
 if os.path.exists(catalog_path):  plot_galaxies(input_dir, plot_dir)
-else:  plot_HI(input_dir, plot_dir)
+if os.path.exists(HI_path):  plot_HI(input_dir, plot_dir)
 print("Finished!")
-
