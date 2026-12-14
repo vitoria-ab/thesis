@@ -137,8 +137,7 @@ def plot_HI(input_dir, plot_dir):
         nu_index = int(filename.split("_nu")[-1].replace(".fits", ""))
         z_mean = np.mean(1420.405 / nu_data[i,:] - 1)
         sky_map = hp.read_map(path)
-        sky_map -= np.mean(sky_map)
-        title = f"CoLoRe HI map w/ mean subtracted (redshift z={z_mean:.3f}, bin {nu_index:03d})"
+        title = f"CoLoRe HI map (redshift z={z_mean:.3f}, bin {nu_index:03d})"
         hp.mollview(sky_map, title=title, unit="mK", cbar=True)
         save_figure(os.path.join(plot_dir, f"output_hi_imap_nu{nu_index:03d}.png"))
 
@@ -146,7 +145,7 @@ def plot_HI(input_dir, plot_dir):
     master_path = os.path.join(input_dir, "colore_imap_s1_merged.fits")
     master_map = hp.read_map(master_path)
     master_map -= np.mean(master_map)
-    title = f"CoLoRe HI map w/ mean subtracted (summed over {len(files)} bins)"
+    title = f"CoLoRe HI map (summed over {len(files)} bins)"
     hp.mollview(master_map, title=title, unit="mK", cbar=True)
     save_figure(os.path.join(plot_dir, f"output_hi_imap_merged.png"))
 

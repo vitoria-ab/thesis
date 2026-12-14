@@ -190,26 +190,3 @@ plt.title("Galaxy angular power spectrum (theory)")
 plt.yscale("log")
 plt.grid(True, alpha=0.25)
 save_figure(os.path.join(plot_dir, f"cls_camb_{zmin}-{zmax}.png"))
-
-# Get previous namaster results and pixel-window effect
-data = np.loadtxt(os.path.join(input_dir, f"cls_namaster_{zmin}-{zmax}.txt"))
-ells, cls = data[:,0],data[:,1]
-data = np.loadtxt(os.path.join(input_dir, f"cls_anafast_{zmin}-{zmax}.txt"))
-ells_an, cls_an = data[:,0],data[:,1]
-
-# Plot theory vs. calculated results
-plt.figure(figsize=(8, 5))
-plt.plot(ells, cls + 4*np.pi/Ngal, label="NaMaster (w/ shot)")
-plt.plot(ells_an[2:], cls_an[2:] + 4*np.pi/Ngal, label="Anafast (w/o pixwin, w/ shot)")
-plt.plot(ells_camb, cls_camb, label="CAMB")
-plt.axhline(4*np.pi/Ngal, xmin=0.02, xmax=0.98, linestyle="--", color="k", 
-            label="shot noise", alpha=0.5)
-plt.axvline(lmax_R, ymin=0.02, ymax=0.98, linestyle="--", color="r", 
-            label=f"{fraction*100:.0f}% suppression due to R={R:.0f}", alpha=0.5)
-plt.xlabel(r"Multipole $\ell$") 
-plt.ylabel(r"$C_\ell$")
-plt.title("Galaxy angular power spectrum (theory vs. actual)")
-plt.yscale("log")
-plt.legend()
-plt.grid(True, alpha=0.25)
-save_figure(os.path.join(plot_dir, f"cls_{zmin}-{zmax}.png"))

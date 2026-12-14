@@ -102,7 +102,7 @@ pars.SourceTerms.counts_density, pars.SourceTerms.counts_redshift, pars.SourceTe
 # Define individual HI source windows
 print("Defining HI source windows", flush=True)
 HI_windows = []
-slope = 0.001
+slope = 0.002
 def f(zlim):  return erf((zs-zlim) / (np.sqrt(2)*slope)) 
 
 # Loop over individual HI maps and begin plot
@@ -117,7 +117,7 @@ for i, (z_low,z_high) in enumerate(z_intervals):
 
 # Define merged HI source window
 print("Defining merged HI source window", flush=True) 
-slope = 0.003
+slope = 0.005
 def f(zlim):  return erf((zs-zlim) / (np.sqrt(2)*slope)) 
 W = tz * 0.5 * (f(z_intervals[-1][0]) - f(z_intervals[0][1])) 
 HI_windows.append( 

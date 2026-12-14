@@ -4,9 +4,9 @@ import time, psutil, resource, shutil
 import numpy as np
 import healpy as hp
 import matplotlib.pyplot as plt
-from matplotlib.colors import LogNorm
 from pathlib import Path
 import pysm3
+import pysm3.units as u
 os.environ["XDG_CACHE_HOME"] = "/home/vitoria.ab/.cache"
 
 # Function to save a figure
@@ -50,7 +50,7 @@ files = sorted(Path(input_dir).glob("colore_imap_s1_nu*.fits"))
 nu_indexes = [int(os.path.basename(f).split("_nu")[-1].replace(".fits", "")) for f in files]
 nbins = len(files)
 
-# Getting redshift slices and nside
+# Getting redshift slices
 nu_data = np.loadtxt(os.path.join(input_dir, "nuTable.txt"))
 z_intervals = [(1420.405/nu_high - 1, 1420.405/nu_low - 1)
                for nu_low, nu_high in nu_data]
@@ -60,29 +60,50 @@ z_means = np.mean(z_intervals, axis=1)
 print("Initialising PySM...", flush=True)
 first_map = hp.read_map(files[0], field=0, dtype=np.float64)
 nside = hp.get_nside(first_map)
-sky = pysm3.Sky(nside=nside, preset_strings=["f1", "s1", "d1", "a1", "c1"])
+npix = hp.nside2npix(nside)
+pixel_indices = np.linspace(0, npix-1, 5, dtype=int)
+fg_components = ["f1", "s1", "d1", "a1", "c1"]
+fg_skies = {c: pysm3.Sky(nside=nside, preset_strings=[c]) 
+            for c in fg_components}
 
 # Store diagnostics
-rms_hi,rms_fg,rms_final = [],[],[]
+freqs,hi_pixel_spectra,fg_pixel_spectra = [],[],[]
+rms_hi,rms_fg_total,rms_final = [],[],[]
+rms_fg = {c: [] for c in fg_components}
 plot_idx = nbins // 2
 
 # Loop over existing maps and create new maps (with FG)
 print("Adding foregrounds...", flush=True)
 for i, path in enumerate(files):
 
-    # Add HI map and foregrounds
+    # Get HI map
     nu_mean = np.mean(nu_data[i])
     hi_map = hp.read_map(path, field=0, dtype=np.float64)
-    FGs = sky.get_emission(nu_mean * pysm3.units.MHz).value[0] / 1e3
+
+    # Generate individual foreground maps
+    fg_maps = {}
+    FGs = np.zeros_like(hi_map)
+    for c in fg_components:
+        fg_map = fg_skies[c].get_emission(nu_mean*u.MHz).value[0] / 1e3
+        fg_maps[c] = fg_map
+        FGs += fg_map
+        rms_fg[c].append(np.std(fg_map))
     final_map = hi_map + FGs
 
-    # Diagnostics
+    # Store diagnostics
+    freqs.append(nu_mean)
+    hi_pixel_spectra.append((hi_map - np.mean(hi_map))[pixel_indices])
+    fg_pixel_spectra.append((FGs - np.mean(FGs))[pixel_indices])
     rms_hi.append(np.std(hi_map))
-    rms_fg.append(np.std(FGs))
+    rms_fg_total.append(np.std(FGs))
     rms_final.append(np.std(final_map))
-    print(f"\nBin {nu_indexes[i]:03d} (z={z_means[i]:.4f}):",flush=True)
+
+    # Print diagnostics
+    print(f"\nBin {nu_indexes[i]:03d} (z={z_means[i]:.4f}):", flush=True)
     print(f"  HI RMS = {rms_hi[-1]:.4e} mK")
-    print(f"  FG RMS = {rms_fg[-1]:.4e} mK")
+    for c in fg_components:
+        print(f"  {c} RMS = {rms_fg[c][-1]:.4e} mK")
+    print(f"  Total FG RMS = {rms_fg_total[-1]:.4e} mK")
     print(f"  Final RMS = {rms_final[-1]:.4e} mK")
 
     # Save final map
@@ -91,18 +112,55 @@ for i, path in enumerate(files):
 
     # Plot representative bin
     if i == plot_idx:
-        hp.mollview(hi_map, title="Original HI map", unit="mK", sub=(1,3,1), norm=LogNorm())
-        hp.mollview(FGs, title="PySM foreground map", unit="mK", sub=(1,3,2), norm=LogNorm())
-        hp.mollview(final_map, title="HI + foregrounds", unit="mK", sub=(1,3,3), norm=LogNorm())
+        plt.figure(figsize=(18, 9))
+        hp.mollview(hi_map, title="Original HI", unit="mK", sub=(2,4,1))
+        for j,c in enumerate(fg_components):
+            hp.mollview(fg_maps[c], title=c, unit="mK", sub=(2,4,j+2))
+        hp.mollview(FGs, title="Total foregrounds", unit="mK", sub=(2,4,7))
+        hp.mollview(final_map, title="HI + foregrounds", unit="mK", sub=(2,4,8))
         save_figure(os.path.join(plot_dir, f"FG_nu{nu_indexes[i]:03d}.png"))
 print_state("FGs done")
 
 # Plot RMS comparison across redshift
-plt.figure()
-plt.plot(z_means, rms_fg, marker=".", label="FGs")
-plt.plot(z_means, rms_final, marker=".", label="HI + FGs")
+plt.figure(figsize=(9, 6))
+for c in fg_components:
+    plt.plot(z_means, rms_fg[c]/np.mean(rms_fg[c]), marker=".", label=c)
+plt.plot(z_means, rms_fg_total/np.mean(rms_fg_total), marker=".", label="Total FG", linewidth=2)
+plt.plot(z_means, rms_final/np.mean(rms_final), marker=".", label="HI + FGs", linewidth=2)
+plt.plot(z_means, rms_hi/np.mean(rms_hi), marker=".", label="HI", linestyle="--")
 plt.xlabel("Redshift")
-plt.ylabel("RMS (mK)")
+plt.ylabel("RMS/<RMS> (adim.)")
 plt.legend()
 save_figure(os.path.join(plot_dir, "FG_rms_comparison.png"))
 print_state("Done")
+
+# Subplot 1 - RMS evolution
+fig, axes = plt.subplots(1, 3, figsize=(18, 5))
+for c in fg_components:
+    axes[0].plot(freqs, rms_fg[c]/np.mean(rms_fg[c]), marker=".", label=c)
+axes[0].plot(freqs, rms_fg_total/np.mean(rms_fg_total), marker=".", linewidth=2, label="Total FG")
+axes[0].plot(freqs, rms_hi/np.mean(rms_hi), marker=".", linestyle="--", label="HI")
+axes[0].set_yscale("log")
+axes[0].set_xlabel("Frequency (MHz)")
+axes[0].set_ylabel("RMS/<RMS> (adim.)")
+axes[0].set_title("RMS evolution")
+axes[0].legend()
+
+# Subplot 2 - Foreground spectra at fixed pixels
+for j, pixel in enumerate(pixel_indices):
+    arr = np.array(fg_pixel_spectra)[:,j]
+    axes[1].plot(freqs, arr/np.mean(arr), marker=".", label=f"Pixel {pixel}")
+axes[1].set_xlabel("Frequency (MHz)")
+axes[1].set_ylabel("Foreground fluctuations normalized (adim.)")
+axes[1].set_title("Foreground frequency spectra (norm.)")
+axes[1].legend()
+
+# Subplot 3 - HI spectra at the same pixels
+for j, pixel in enumerate(pixel_indices):
+    arr = np.array(hi_pixel_spectra)[:,j]
+    axes[2].plot(freqs, arr/np.mean(arr), marker=".", label=f"Pixel {pixel}")
+axes[2].set_xlabel("Frequency (MHz)")
+axes[2].set_ylabel("HI fluctuations normalized (adim.)")
+axes[2].set_title("HI frequency spectra (norm.)")
+axes[2].legend()
+save_figure(os.path.join(plot_dir, "FG_frequency_evolution.png"))

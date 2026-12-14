@@ -5,7 +5,7 @@
 #SBATCH --nodes=1
 #SBATCH --ntasks=1
 #SBATCH --cpus-per-task=1
-#SBATCH --mem=24G
+#SBATCH --mem=10G
 #SBATCH --partition=normal-arm
 #SBATCH --output=cls_HI_camb_%j.out
 

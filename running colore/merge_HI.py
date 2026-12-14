@@ -51,12 +51,15 @@ N = len(selected_files)
 print(f"Selected {N} maps out of {len(files)}.", flush=True)
 if not selected_files:  raise ValueError(f"No HI maps overlap the interval [{zmin}, {zmax}]!")
 
-# Read and average the selected maps
-master_map = None
-for path in selected_files:
+# Read and calculate the weighted sum of the selected maps
+master_map = None;  total_weight = 0
+for i,path in zip(selected_indices,selected_files):
+    weight = nu_data[i,1] - nu_data[i,0]
     sky_map = hp.read_map(path)
     if master_map is None:  master_map = np.zeros_like(sky_map, dtype=np.float64)
-    master_map += sky_map
+    master_map += weight*sky_map
+    total_weight += weight
+master_map /= total_weight
 
 # Save the master HI map
 hp.write_map(output_file, master_map, overwrite=True, dtype=np.float32)
